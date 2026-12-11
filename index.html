@@ -621,9 +621,11 @@ function scan(raw){
     return;
   }
 
-  const dest = document.getElementById("destinationSelect").value || "UNASSIGNED";
+  const selectedDest = document.getElementById("destinationSelect").value;
+  const dest = selectedDest || "UNASSIGNED";
 
-  if(rulesEnabled && allRulesCache){
+  // No Destination / Unassigned intentionally bypasses destination rules.
+  if(selectedDest && rulesEnabled && allRulesCache){
     for(const d in allRulesCache){
       if(allRulesCache[d] && allRulesCache[d][p.gmid]){
         if(d !== dest){
