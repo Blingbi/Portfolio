@@ -181,9 +181,14 @@ th{background:#1a2430;color:#9fd3ff;}
 
     <div class="mobileManual">
       <h3>Manual Entry</h3>
-      <div class="mobileHint">Use this if the camera cannot read a label.</div>
-      <input id="mobileManualInput" autocomplete="off" placeholder="Enter or paste barcode data">
-      <button onclick="submitMobileManualScan()">Submit Barcode</button>
+      <div class="mobileHint">Enter the three values printed on the label if the camera cannot read it.</div>
+      <label for="mobileManualGmid">GMID (7 digits)</label>
+      <input id="mobileManualGmid" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="e.g. 4133965">
+      <label for="mobileManualBatch">Batch</label>
+      <input id="mobileManualBatch" autocapitalize="characters" autocomplete="off" placeholder="Enter batch number">
+      <label for="mobileManualWeight">Weight (KG)</label>
+      <input id="mobileManualWeight" inputmode="decimal" autocomplete="off" placeholder="e.g. 208.900">
+      <button onclick="submitMobileManualScan()">Submit Scan</button>
     </div>
   </div>
 </div>
@@ -623,20 +628,43 @@ async function toggleMobileTorch(){
 }
 
 function submitMobileManualScan(){
-  const input = document.getElementById("mobileManualInput");
-  const raw = input.value.trim();
-  if(!raw){
-    setMobileStatus("Enter barcode data first.",true);
+  const gmid = document.getElementById("mobileManualGmid").value.trim();
+  const batch = document.getElementById("mobileManualBatch").value.trim().toUpperCase();
+  const weightText = document.getElementById("mobileManualWeight").value.trim().replace(/,/g,"");
+  const weight = Number(weightText);
+
+  if(!/^\\d{7}$/.test(gmid)){
+    setMobileStatus("Enter a valid 7-digit GMID.",true);
+    document.getElementById("mobileManualGmid").focus();
     return;
   }
+  if(!/^[A-Z0-9]+$/.test(batch)){
+    setMobileStatus("Enter a valid batch number.",true);
+    document.getElementById("mobileManualBatch").focus();
+    return;
+  }
+  if(!weightText || !Number.isFinite(weight) || weight <= 0){
+    setMobileStatus("Enter a valid weight in KG.",true);
+    document.getElementById("mobileManualWeight").focus();
+    return;
+  }
+
+  // Convert the three human-readable fields into the same GS1-like structure
+  // consumed by parseBarcode(), then reuse the existing validation/save path.
+  const raw = "0100" + gmid + ";10" + batch + ";3103" + Math.round(weight * 1000);
   handleMobileBarcode(raw);
-  input.value = "";
-  setMobileStatus("Barcode submitted to " +
+
+  document.getElementById("mobileManualGmid").value = "";
+  document.getElementById("mobileManualBatch").value = "";
+  document.getElementById("mobileManualWeight").value = "";
+  setMobileStatus("Manual scan submitted to " +
     (document.getElementById("mobileMode").value === "mb52" ? "MB52 Scanner." : "Normal Scanner."));
 }
 
-document.getElementById("mobileManualInput").addEventListener("keydown",e=>{
-  if(e.key === "Enter") submitMobileManualScan();
+["mobileManualGmid","mobileManualBatch","mobileManualWeight"].forEach(id=>{
+  document.getElementById(id).addEventListener("keydown",e=>{
+    if(e.key === "Enter") submitMobileManualScan();
+  });
 });
 
 document.getElementById("mobileMode").addEventListener("change",()=>{
