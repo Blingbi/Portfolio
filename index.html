@@ -489,7 +489,7 @@ async function startMobileCamera(){
     scanHints.set(ZXing.DecodeHintType.TRY_HARDER, false);
     mobileCodeReader = new ZXingBrowser.BrowserMultiFormatReader(
       scanHints,
-      {delayBetweenScanAttempts:120, delayBetweenScanSuccess:180}
+      {delayBetweenScanAttempts:160, delayBetweenScanSuccess:220}
     );
     const constraints = {
       audio:false,
