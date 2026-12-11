@@ -28,20 +28,20 @@ th{background:#1a2430;color:#9fd3ff;}
 .mobileBox{height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:20px;}
 .bigLabel{font-size:26px;opacity:0.8;margin-top:20px;}
 .bigNumber{font-size:70px;font-weight:900;margin:10px 0;}
-.mobileScanner{max-width:760px;margin:0 auto;padding:18px 12px 30px;}
-.mobileHeader{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;}
+.mobileScanner{width:100%;max-width:900px;margin:0 auto;padding:12px 10px 28px;box-sizing:border-box;}
+.mobileHeader{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;}
 .mobileHeader h2{margin:0;font-size:22px;}
-.mobileHint{color:#9aa9b8;font-size:13px;margin:6px 0 14px;}
-.mobileModeLabel{display:block;font-size:12px;color:#9aa9b8;font-weight:bold;margin:10px 0 4px;}
-.mobileCamera{position:relative;background:#05080c;border:1px solid #334155;border-radius:12px;overflow:hidden;min-height:260px;display:flex;align-items:center;justify-content:center;}
-#mobileVideo{display:block;width:100%;max-height:56vh;min-height:260px;object-fit:cover;}
+.mobileHint{color:#9aa9b8;font-size:13px;margin:6px 0 12px;}
+.mobileModeLabel{display:block;font-size:12px;color:#9aa9b8;font-weight:bold;margin:8px 0 4px;}
+.mobileCamera{position:relative;background:#05080c;border:1px solid #334155;border-radius:12px;overflow:hidden;height:clamp(340px,62vh,680px);min-height:340px;display:flex;align-items:center;justify-content:center;}
+#mobileVideo{display:block;width:100%;height:100%;max-height:68vh;min-height:340px;object-fit:cover;}
 .mobileCameraPlaceholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#aab8c5;text-align:center;padding:20px;pointer-events:none;}
 .mobileCameraPlaceholder strong{font-size:18px;margin-bottom:8px;color:#e6edf3;}
-.mobileControls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0;}
-.mobileControls button{width:100%;min-height:46px;margin:0;font-weight:bold;}
+.mobileControls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0;}
+.mobileControls button{box-sizing:border-box;width:100%;min-width:0;min-height:48px;margin:0;padding:10px 6px;font-size:14px;font-weight:bold;white-space:normal;overflow-wrap:anywhere;}
 .mobileControls .secondary{background:#263445;}
 .mobileControls .stop{background:#a33a3a;}
-.mobileStats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0;}
+.mobileStats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0;}
 .mobileStat{background:#121a22;border:1px solid #263241;border-radius:10px;padding:12px;min-width:0;}
 .mobileStatLabel{font-size:11px;color:#9aa9b8;text-transform:uppercase;letter-spacing:.06em;}
 .mobileStatValue{font-size:23px;font-weight:800;margin-top:5px;overflow-wrap:anywhere;}
@@ -49,7 +49,7 @@ th{background:#1a2430;color:#9fd3ff;}
 .mobileStatus{padding:12px;border-radius:8px;background:#121a22;border:1px solid #263241;margin:10px 0;color:#7ee787;font-weight:bold;min-height:20px;}
 .mobileManual{margin-top:16px;padding-top:14px;border-top:1px solid #263241;}
 .mobileManual h3{margin:0 0 6px;}
-@media(max-width:520px){.mobileScanner{padding:10px 2px 24px}.mobileControls button{font-size:13px;padding:9px 5px}.mobileStatValue{font-size:20px}}
+@media(max-width:520px){.container{padding:8px}.mobileScanner{padding:8px 0 22px}.mobileCamera{height:64vh;min-height:360px}#mobileVideo{min-height:360px}.mobileControls button{font-size:13px;padding:9px 4px}.mobileStatValue{font-size:20px}}
 </style>
 </head>
 
@@ -426,6 +426,25 @@ function handleMobileBarcode(raw){
 }
 
 async function startMobileCamera(){
+  // Unlock the existing sound files from this user gesture so iOS Safari
+  // can play scan success/error sounds later from camera decode callbacks.
+  try{
+    const oldSuccessVolume = successBeep.volume;
+    const oldErrorVolume = errorBeep.volume;
+    successBeep.volume = 0;
+    errorBeep.volume = 0;
+    await Promise.all([
+      successBeep.play().then(()=>{successBeep.pause();successBeep.currentTime=0;}),
+      errorBeep.play().then(()=>{errorBeep.pause();errorBeep.currentTime=0;})
+    ]);
+    successBeep.volume = oldSuccessVolume;
+    errorBeep.volume = oldErrorVolume;
+  }catch(soundUnlockError){
+    successBeep.volume = 1;
+    errorBeep.volume = 1;
+    console.warn("Mobile audio could not be unlocked yet:",soundUnlockError);
+  }
+
   const video = document.getElementById("mobileVideo");
   const placeholder = document.getElementById("mobileCameraPlaceholder");
   const startBtn = document.getElementById("mobileStartBtn");
