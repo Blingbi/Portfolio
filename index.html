@@ -246,24 +246,81 @@ firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
 
 /* SOUND */
-/* SOUND */
-/* SOUND */
 const successBeep = new Audio("Beep.mp3");
 const errorBeep = new Audio("ErrorBeep.mp3");
 
 successBeep.preload = "auto";
 errorBeep.preload = "auto";
 
+let mobileAudioContext = null;
+let successSoundBuffer = null;
+let errorSoundBuffer = null;
+
+function unlockMobileAudio(){
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if(!AudioContextClass) return;
+
+  try{
+    if(!mobileAudioContext) mobileAudioContext = new AudioContextClass();
+
+    // Call resume directly from the Start Camera tap so iOS Safari treats
+    // the audio context as user-authorized before camera scanning begins.
+    const resumePromise = mobileAudioContext.resume();
+    if(resumePromise && resumePromise.catch){
+      resumePromise.catch(err=>console.warn("Audio context resume failed:",err));
+    }
+
+    if(!successSoundBuffer){
+      fetch("Beep.mp3")
+        .then(response=>{if(!response.ok) throw new Error("Beep.mp3 could not be loaded");return response.arrayBuffer();})
+        .then(data=>mobileAudioContext.decodeAudioData(data))
+        .then(buffer=>{successSoundBuffer=buffer;})
+        .catch(err=>console.warn("Success sound could not be prepared:",err));
+    }
+
+    if(!errorSoundBuffer){
+      fetch("ErrorBeep.mp3")
+        .then(response=>{if(!response.ok) throw new Error("ErrorBeep.mp3 could not be loaded");return response.arrayBuffer();})
+        .then(data=>mobileAudioContext.decodeAudioData(data))
+        .then(buffer=>{errorSoundBuffer=buffer;})
+        .catch(err=>console.warn("Error sound could not be prepared:",err));
+    }
+  }catch(err){
+    console.warn("Mobile audio setup failed:",err);
+  }
+}
+
+function playSound(buffer, fallbackAudio, label){
+  if(mobileAudioContext && mobileAudioContext.state === "running" && buffer){
+    try{
+      const source = mobileAudioContext.createBufferSource();
+      source.buffer = buffer;
+      source.connect(mobileAudioContext.destination);
+      source.start(0);
+      return;
+    }catch(err){
+      console.warn(label + " Web Audio playback failed:",err);
+    }
+  }
+
+  try{
+    fallbackAudio.pause();
+    fallbackAudio.currentTime = 0;
+    const playback = fallbackAudio.play();
+    if(playback && playback.catch){
+      playback.catch(err=>console.warn(label + " playback was blocked:",err));
+    }
+  }catch(err){
+    console.warn(label + " playback failed:",err);
+  }
+}
+
 function playSuccess(){
-  successBeep.pause();
-  successBeep.currentTime = 0;
-  successBeep.play();
+  playSound(successSoundBuffer, successBeep, "Success beep");
 }
 
 function playErrorSound(){
-  errorBeep.pause();
-  errorBeep.currentTime = 0;
-  errorBeep.play();
+  playSound(errorSoundBuffer, errorBeep, "Error beep");
 }
 
 /* STATE */
@@ -437,25 +494,9 @@ function handleMobileBarcode(raw){
 }
 
 async function startMobileCamera(){
-  // Prime both audio elements silently during the Start Camera gesture.
-  // iOS Safari can then play the correct sound later from the scan callback.
-  try{
-    successBeep.muted = true;
-    errorBeep.muted = true;
-    await Promise.all([
-      successBeep.play().then(()=>{successBeep.pause();successBeep.currentTime=0;}),
-      errorBeep.play().then(()=>{errorBeep.pause();errorBeep.currentTime=0;})
-    ]);
-  }catch(soundUnlockError){
-    console.warn("Mobile audio could not be primed:",soundUnlockError);
-  }finally{
-    successBeep.pause();
-    errorBeep.pause();
-    successBeep.currentTime = 0;
-    errorBeep.currentTime = 0;
-    successBeep.muted = false;
-    errorBeep.muted = false;
-  }
+  // Unlock Web Audio immediately from the Start Camera tap. The decoded
+  // sounds are then played reliably from the asynchronous barcode callback.
+  unlockMobileAudio();
 
   const video = document.getElementById("mobileVideo");
   const placeholder = document.getElementById("mobileCameraPlaceholder");
