@@ -285,6 +285,8 @@ function playError(msg){
   playErrorSound();
   setStatus("status", msg, true);
   setStatus("mb52Status", msg, true);
+  const mobilePage = document.getElementById("mobilePage");
+  if(mobilePage && !mobilePage.classList.contains("hidden")) setMobileStatus(msg,true);
 }
 
 function parseBarcode(raw){
@@ -482,7 +484,7 @@ async function startMobileCamera(){
             handleMobileBarcode(raw);
           }
         }else{
-          if(mobileLastDetectedText && mobileLastMissAt === 0){
+          if(mobileLastDetectedText){
             mobileLastMissAt = Date.now();
           }
         }
@@ -641,6 +643,8 @@ function scan(raw){
   }).then(()=>{
     playSuccess();
     setStatus("status","Scan added");
+    const mobilePage = document.getElementById("mobilePage");
+    if(mobilePage && !mobilePage.classList.contains("hidden")) setMobileStatus("Normal scan accepted.");
   }).catch(err=>{
     console.log(err);
     playError("SCAN FAILED");
@@ -894,6 +898,8 @@ function scanMB52(raw){
   }).then(()=>{
     playSuccess();
     setStatus("mb52Status","MB52 scan added");
+    const mobilePage = document.getElementById("mobilePage");
+    if(mobilePage && !mobilePage.classList.contains("hidden")) setMobileStatus("MB52 scan accepted.");
   }).catch(err=>{
     console.log(err);
     playError("MB52 SCAN FAILED");
