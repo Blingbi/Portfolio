@@ -7,6 +7,8 @@
 <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script src="https://unpkg.com/@zxing/browser@0.1.5/umd/index.min.js"></script>
 
 <style>
 body{margin:0;font-family:Arial;background:#0b0f14;color:#d7e1ea;}
@@ -26,7 +28,28 @@ th{background:#1a2430;color:#9fd3ff;}
 .mobileBox{height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:20px;}
 .bigLabel{font-size:26px;opacity:0.8;margin-top:20px;}
 .bigNumber{font-size:70px;font-weight:900;margin:10px 0;}
-#mobileScan{position:absolute;top:-1000px;}
+.mobileScanner{max-width:760px;margin:0 auto;padding:18px 12px 30px;}
+.mobileHeader{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;}
+.mobileHeader h2{margin:0;font-size:22px;}
+.mobileHint{color:#9aa9b8;font-size:13px;margin:6px 0 14px;}
+.mobileModeLabel{display:block;font-size:12px;color:#9aa9b8;font-weight:bold;margin:10px 0 4px;}
+.mobileCamera{position:relative;background:#05080c;border:1px solid #334155;border-radius:12px;overflow:hidden;min-height:260px;display:flex;align-items:center;justify-content:center;}
+#mobileVideo{display:block;width:100%;max-height:56vh;min-height:260px;object-fit:cover;}
+.mobileCameraPlaceholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#aab8c5;text-align:center;padding:20px;pointer-events:none;}
+.mobileCameraPlaceholder strong{font-size:18px;margin-bottom:8px;color:#e6edf3;}
+.mobileControls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0;}
+.mobileControls button{width:100%;min-height:46px;margin:0;font-weight:bold;}
+.mobileControls .secondary{background:#263445;}
+.mobileControls .stop{background:#a33a3a;}
+.mobileStats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0;}
+.mobileStat{background:#121a22;border:1px solid #263241;border-radius:10px;padding:12px;min-width:0;}
+.mobileStatLabel{font-size:11px;color:#9aa9b8;text-transform:uppercase;letter-spacing:.06em;}
+.mobileStatValue{font-size:23px;font-weight:800;margin-top:5px;overflow-wrap:anywhere;}
+.mobileLast{font-size:15px;}
+.mobileStatus{padding:12px;border-radius:8px;background:#121a22;border:1px solid #263241;margin:10px 0;color:#7ee787;font-weight:bold;min-height:20px;}
+.mobileManual{margin-top:16px;padding-top:14px;border-top:1px solid #263241;}
+.mobileManual h3{margin:0 0 6px;}
+@media(max-width:520px){.mobileScanner{padding:10px 2px 24px}.mobileControls button{font-size:13px;padding:9px 5px}.mobileStatValue{font-size:20px}}
 </style>
 </head>
 
@@ -109,13 +132,54 @@ th{background:#1a2430;color:#9fd3ff;}
 </div>
 
 <div id="mobilePage" class="hidden">
-<div class="mobileBox">
-<div class="bigLabel">TOTAL SCANNED</div>
-<div class="bigNumber" id="mTotal">0</div>
-<div class="bigLabel">LAST SCAN</div>
-<div class="bigNumber" id="lastScan">None</div>
-<input id="mobileScan" autocomplete="off">
-</div>
+  <div class="mobileScanner">
+    <div class="mobileHeader">
+      <h2>Mobile Warehouse Scanner</h2>
+      <span id="mobileCameraState" class="status">Camera stopped</span>
+    </div>
+    <div class="mobileHint">Choose where this phone sends each barcode. The existing scanner rules and MB52 validation remain in effect.</div>
+
+    <label class="mobileModeLabel" for="mobileMode">SCAN DESTINATION</label>
+    <select id="mobileMode" onchange="updateMobileModeLabel()">
+      <option value="normal">Normal Scanner</option>
+      <option value="mb52">MB52 Scanner</option>
+    </select>
+
+    <div class="mobileCamera">
+      <video id="mobileVideo" autoplay muted playsinline></video>
+      <div id="mobileCameraPlaceholder" class="mobileCameraPlaceholder">
+        <strong>Camera is ready</strong>
+        Tap Start Camera and allow camera access.
+      </div>
+    </div>
+
+    <div class="mobileControls">
+      <button id="mobileStartBtn" onclick="startMobileCamera()">Start Camera</button>
+      <button id="mobileStopBtn" class="stop" onclick="stopMobileCamera()" disabled>Stop Camera</button>
+      <button class="secondary" onclick="switchMobileCamera()">Switch Camera</button>
+      <button class="secondary" id="mobileTorchBtn" onclick="toggleMobileTorch()">Turn Flashlight On</button>
+    </div>
+
+    <div id="mobileStatus" class="mobileStatus" role="status" aria-live="polite">Select a scanner destination, then start the camera.</div>
+
+    <div class="mobileStats">
+      <div class="mobileStat">
+        <div class="mobileStatLabel" id="mobileCountLabel">Normal scans today/session</div>
+        <div class="mobileStatValue" id="mobileCount">0</div>
+      </div>
+      <div class="mobileStat">
+        <div class="mobileStatLabel">Last scanned barcode</div>
+        <div class="mobileStatValue mobileLast" id="mobileLastScan">None</div>
+      </div>
+    </div>
+
+    <div class="mobileManual">
+      <h3>Manual Entry</h3>
+      <div class="mobileHint">Use this if the camera cannot read a label.</div>
+      <input id="mobileManualInput" autocomplete="off" placeholder="Enter or paste barcode data">
+      <button onclick="submitMobileManualScan()">Submit Barcode</button>
+    </div>
+  </div>
 </div>
 
 <div id="mb52Page" class="hidden">
@@ -199,6 +263,15 @@ let mb52Scans = [];
 let scanTimer = null;
 let mobileTimer = null;
 let mb52Timer = null;
+let mobileCodeReader = null;
+let mobileCameraControls = null;
+let mobileFacingMode = "environment";
+let mobileTorchEnabled = false;
+let mobileLastDetectedText = "";
+let mobileLastDetectedAt = 0;
+let mobileLastMissAt = 0;
+let mobileNormalCount = 0;
+let mobileMb52Count = 0;
 
 /* HELPERS */
 function setStatus(id,msg,isError=false){
@@ -212,6 +285,8 @@ function playError(msg){
   playErrorSound();
   setStatus("status", msg, true);
   setStatus("mb52Status", msg, true);
+  const mobilePage = document.getElementById("mobilePage");
+  if(mobilePage && !mobilePage.classList.contains("hidden")) setMobileStatus(msg,true);
 }
 
 function parseBarcode(raw){
@@ -282,7 +357,7 @@ function showPage(page){
   if(page === "mobile"){
     document.getElementById("mobilePage").classList.remove("hidden");
     document.querySelectorAll(".navItem")[2].classList.add("active");
-    setTimeout(()=>document.getElementById("mobileScan").focus(),100);
+    updateMobileModeLabel();
   }
 
   if(page === "mb52"){
@@ -298,10 +373,6 @@ function start(){
     handleScanInput(e.target, scan, "scan");
   });
 
-  document.getElementById("mobileScan").addEventListener("input", e=>{
-    handleScanInput(e.target, scan, "mobile");
-  });
-
   document.getElementById("mb52ScanInput").addEventListener("input", e=>{
     handleScanInput(e.target, scanMB52, "mb52");
   });
@@ -313,6 +384,233 @@ function start(){
 
   setTimeout(()=>document.getElementById("scanInput").focus(),100);
 }
+
+
+/* MOBILE CAMERA SCANNER */
+function updateMobileModeLabel(){
+  const mode = document.getElementById("mobileMode").value;
+  document.getElementById("mobileCountLabel").innerText =
+    mode === "mb52" ? "MB52 scans this session" : "Normal scans this session";
+  document.getElementById("mobileCount").innerText =
+    mode === "mb52" ? mobileMb52Count : mobileNormalCount;
+}
+
+function setMobileStatus(message, isError=false){
+  const el = document.getElementById("mobileStatus");
+  if(!el) return;
+  el.innerText = message;
+  el.style.color = isError ? "#ff6b6b" : "#7ee787";
+}
+
+function updateMobileLastScan(raw){
+  const parsed = parseBarcode(raw);
+  document.getElementById("mobileLastScan").innerText =
+    parsed.gmid && parsed.batch
+      ? parsed.gmid + " | " + parsed.batch
+      : raw.slice(0,42);
+}
+
+function handleMobileBarcode(raw){
+  const mode = document.getElementById("mobileMode").value;
+  updateMobileLastScan(raw);
+
+  if(mode === "mb52"){
+    mobileMb52Count++;
+    scanMB52(raw);
+  }else{
+    mobileNormalCount++;
+    scan(raw);
+  }
+
+  updateMobileModeLabel();
+}
+
+async function startMobileCamera(){
+  const video = document.getElementById("mobileVideo");
+  const placeholder = document.getElementById("mobileCameraPlaceholder");
+  const startBtn = document.getElementById("mobileStartBtn");
+  const stopBtn = document.getElementById("mobileStopBtn");
+
+  if(!window.isSecureContext){
+    setMobileStatus("Camera access requires HTTPS. Open the website using its secure https:// address.", true);
+    return;
+  }
+
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    setMobileStatus("This browser does not support camera access. Try the latest Safari or Chrome.", true);
+    return;
+  }
+
+  if(!window.ZXingBrowser || !window.ZXingBrowser.BrowserMultiFormatReader){
+    setMobileStatus("The barcode scanning library did not load. Check your internet connection and reload the page.", true);
+    return;
+  }
+
+  stopMobileCamera(false);
+  mobileLastDetectedText = "";
+  mobileLastDetectedAt = 0;
+  mobileLastMissAt = 0;
+
+  try{
+    mobileCodeReader = new ZXingBrowser.BrowserMultiFormatReader();
+    const constraints = {
+      audio:false,
+      video:{
+        facingMode:mobileFacingMode,
+        width:{ideal:1280},
+        height:{ideal:720}
+      }
+    };
+
+    mobileCameraControls = await mobileCodeReader.decodeFromConstraints(
+      constraints,
+      video,
+      (result, error)=>{
+        if(result){
+          const raw = result.getText();
+          const now = Date.now();
+
+          // A label must leave the camera view before the same code can scan again.
+          // This prevents one stationary label from being counted repeatedly while
+          // still allowing consecutive identical items after the camera moves away.
+          const sameCodeStillInView =
+            raw === mobileLastDetectedText &&
+            (mobileLastMissAt === 0 || mobileLastMissAt - mobileLastDetectedAt < 800);
+
+          if(!sameCodeStillInView){
+            mobileLastDetectedText = raw;
+            mobileLastDetectedAt = now;
+            mobileLastMissAt = 0;
+            handleMobileBarcode(raw);
+          }
+        }else{
+          if(mobileLastDetectedText){
+            mobileLastMissAt = Date.now();
+          }
+        }
+      }
+    );
+
+    placeholder.style.display = "none";
+    startBtn.disabled = true;
+    stopBtn.disabled = false;
+    document.getElementById("mobileCameraState").innerText = "Camera running";
+    setMobileStatus(
+      "Camera running — sending scans to " +
+      (document.getElementById("mobileMode").value === "mb52" ? "MB52 Scanner." : "Normal Scanner.")
+    );
+  }catch(err){
+    console.error("Mobile camera error:",err);
+    stopMobileCamera(false);
+    let message = "Could not start the camera.";
+    if(err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")){
+      message = "Camera permission was denied. Allow camera access in your browser settings and try again.";
+    }else if(err && err.name === "NotFoundError"){
+      message = "No camera was found on this device.";
+    }else if(err && err.name === "NotReadableError"){
+      message = "The camera is already being used by another app. Close that app and try again.";
+    }else if(err && err.message){
+      message += " " + err.message;
+    }
+    setMobileStatus(message,true);
+  }
+}
+
+function stopMobileCamera(showMessage=true){
+  if(mobileCameraControls){
+    try{ mobileCameraControls.stop(); }catch(e){ console.warn(e); }
+    mobileCameraControls = null;
+  }
+  if(mobileCodeReader){
+    try{ mobileCodeReader.reset(); }catch(e){ console.warn(e); }
+    mobileCodeReader = null;
+  }
+
+  const video = document.getElementById("mobileVideo");
+  if(video){
+    if(video.srcObject){
+      video.srcObject.getTracks().forEach(track=>track.stop());
+      video.srcObject = null;
+    }
+    video.pause();
+  }
+
+  mobileTorchEnabled = false;
+  const startBtn = document.getElementById("mobileStartBtn");
+  const stopBtn = document.getElementById("mobileStopBtn");
+  const placeholder = document.getElementById("mobileCameraPlaceholder");
+  if(startBtn) startBtn.disabled = false;
+  if(stopBtn) stopBtn.disabled = true;
+  if(placeholder) placeholder.style.display = "flex";
+  const torchBtn = document.getElementById("mobileTorchBtn");
+  if(torchBtn) torchBtn.innerText = "Turn Flashlight On";
+  const state = document.getElementById("mobileCameraState");
+  if(state) state.innerText = "Camera stopped";
+  if(showMessage) setMobileStatus("Camera stopped.");
+}
+
+async function switchMobileCamera(){
+  const wasRunning = !!mobileCameraControls;
+  mobileFacingMode = mobileFacingMode === "environment" ? "user" : "environment";
+  if(wasRunning){
+    stopMobileCamera(false);
+    await startMobileCamera();
+  }else{
+    setMobileStatus("Camera selection changed. Tap Start Camera.");
+  }
+}
+
+async function toggleMobileTorch(){
+  const video = document.getElementById("mobileVideo");
+  const track = video && video.srcObject
+    ? video.srcObject.getVideoTracks()[0]
+    : null;
+
+  if(!track){
+    setMobileStatus("Start the camera before turning on the flashlight.",true);
+    return;
+  }
+
+  try{
+    const capabilities = track.getCapabilities ? track.getCapabilities() : {};
+    if(!capabilities.torch){
+      setMobileStatus("Flashlight control is not supported by this camera/browser.",true);
+      return;
+    }
+
+    mobileTorchEnabled = !mobileTorchEnabled;
+    await track.applyConstraints({advanced:[{torch:mobileTorchEnabled}]});
+    document.getElementById("mobileTorchBtn").innerText =
+      mobileTorchEnabled ? "Turn Flashlight Off" : "Turn Flashlight On";
+  }catch(err){
+    console.warn("Torch control unavailable:",err);
+    setMobileStatus("Could not change the flashlight setting on this device.",true);
+  }
+}
+
+function submitMobileManualScan(){
+  const input = document.getElementById("mobileManualInput");
+  const raw = input.value.trim();
+  if(!raw){
+    setMobileStatus("Enter barcode data first.",true);
+    return;
+  }
+  handleMobileBarcode(raw);
+  input.value = "";
+  setMobileStatus("Barcode submitted to " +
+    (document.getElementById("mobileMode").value === "mb52" ? "MB52 Scanner." : "Normal Scanner."));
+}
+
+document.getElementById("mobileManualInput").addEventListener("keydown",e=>{
+  if(e.key === "Enter") submitMobileManualScan();
+});
+
+document.getElementById("mobileMode").addEventListener("change",()=>{
+  if(mobileCameraControls){
+    setMobileStatus("Destination changed. New scans will go to " +
+      (document.getElementById("mobileMode").value === "mb52" ? "MB52 Scanner." : "Normal Scanner."));
+  }
+});
 
 /* NORMAL SCANNER */
 function scan(raw){
@@ -345,6 +643,8 @@ function scan(raw){
   }).then(()=>{
     playSuccess();
     setStatus("status","Scan added");
+    const mobilePage = document.getElementById("mobilePage");
+    if(mobilePage && !mobilePage.classList.contains("hidden")) setMobileStatus("Normal scan accepted.");
   }).catch(err=>{
     console.log(err);
     playError("SCAN FAILED");
@@ -598,6 +898,8 @@ function scanMB52(raw){
   }).then(()=>{
     playSuccess();
     setStatus("mb52Status","MB52 scan added");
+    const mobilePage = document.getElementById("mobilePage");
+    if(mobilePage && !mobilePage.classList.contains("hidden")) setMobileStatus("MB52 scan accepted.");
   }).catch(err=>{
     console.log(err);
     playError("MB52 SCAN FAILED");
