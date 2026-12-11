@@ -718,10 +718,17 @@ function listenScans(){
       summary[key].weight += Number(i.weight || 0);
     });
 
-    document.getElementById("totalCount").innerText = total;
-    document.getElementById("totalWeight").innerText = weight.toFixed(3);
-    document.getElementById("mTotal").innerText = total;
-    document.getElementById("lastScan").innerText = last;
+    const totalCountEl = document.getElementById("totalCount");
+    const totalWeightEl = document.getElementById("totalWeight");
+    if(totalCountEl) totalCountEl.innerText = total;
+    if(totalWeightEl) totalWeightEl.innerText = weight.toFixed(3);
+
+    // These IDs belonged to an older mobile summary layout and are not
+    // present on every page/version. Never let optional UI stop table rendering.
+    const mobileTotalEl = document.getElementById("mTotal");
+    const mobileLastScanEl = document.getElementById("lastScan");
+    if(mobileTotalEl) mobileTotalEl.innerText = total;
+    if(mobileLastScanEl) mobileLastScanEl.innerText = last;
 
     renderMainTable(summary);
   });
