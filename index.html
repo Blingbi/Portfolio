@@ -426,23 +426,24 @@ function handleMobileBarcode(raw){
 }
 
 async function startMobileCamera(){
-  // Unlock the existing sound files from this user gesture so iOS Safari
-  // can play scan success/error sounds later from camera decode callbacks.
+  // Prime both audio elements silently during the Start Camera gesture.
+  // iOS Safari can then play the correct sound later from the scan callback.
   try{
-    const oldSuccessVolume = successBeep.volume;
-    const oldErrorVolume = errorBeep.volume;
-    successBeep.volume = 0;
-    errorBeep.volume = 0;
+    successBeep.muted = true;
+    errorBeep.muted = true;
     await Promise.all([
       successBeep.play().then(()=>{successBeep.pause();successBeep.currentTime=0;}),
       errorBeep.play().then(()=>{errorBeep.pause();errorBeep.currentTime=0;})
     ]);
-    successBeep.volume = oldSuccessVolume;
-    errorBeep.volume = oldErrorVolume;
   }catch(soundUnlockError){
-    successBeep.volume = 1;
-    errorBeep.volume = 1;
-    console.warn("Mobile audio could not be unlocked yet:",soundUnlockError);
+    console.warn("Mobile audio could not be primed:",soundUnlockError);
+  }finally{
+    successBeep.pause();
+    errorBeep.pause();
+    successBeep.currentTime = 0;
+    errorBeep.currentTime = 0;
+    successBeep.muted = false;
+    errorBeep.muted = false;
   }
 
   const video = document.getElementById("mobileVideo");
@@ -471,13 +472,21 @@ async function startMobileCamera(){
   mobileLastMissAt = 0;
 
   try{
-    mobileCodeReader = new ZXingBrowser.BrowserMultiFormatReader();
+    // Warehouse labels are Data Matrix, so avoid searching every barcode format.
+    const scanHints = new Map();
+    scanHints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.DATA_MATRIX]);
+    scanHints.set(ZXing.DecodeHintType.TRY_HARDER, false);
+    mobileCodeReader = new ZXingBrowser.BrowserMultiFormatReader(
+      scanHints,
+      {delayBetweenScanAttempts:120, delayBetweenScanSuccess:180}
+    );
     const constraints = {
       audio:false,
       video:{
         facingMode:mobileFacingMode,
         width:{ideal:1280},
-        height:{ideal:720}
+        height:{ideal:720},
+        frameRate:{ideal:30, max:30}
       }
     };
 
