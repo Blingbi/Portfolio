@@ -720,17 +720,46 @@ function listenScans(){
 }
 
 function renderMainTable(summary){
-  const t = document.getElementById("table");
-  t.innerHTML = "";
+  const tbody = document.getElementById("table");
+  if(!tbody){
+    console.error("Normal scan table body #table was not found.");
+    return;
+  }
 
-  Object.values(summary).forEach(i=>{
-    const r = t.insertRow();
-    r.insertCell(0).innerText = i.gmid;
-    r.insertCell(1).innerText = i.batch;
-    r.insertCell(2).innerText = i.dest;
-    r.insertCell(3).innerText = i.qty;
-    r.insertCell(4).innerText = i.weight.toFixed(3);
+  // Build rows off-DOM, then replace the table body in one operation.
+  const fragment = document.createDocumentFragment();
+  const rows = Object.values(summary || {});
+
+  rows.forEach(i=>{
+    const row = document.createElement("tr");
+    const values = [
+      i.gmid ?? "",
+      i.batch ?? "",
+      i.dest || "UNASSIGNED",
+      Number(i.qty || 0),
+      Number(i.weight || 0).toFixed(3)
+    ];
+
+    values.forEach(value=>{
+      const cell = document.createElement("td");
+      cell.textContent = String(value);
+      row.appendChild(cell);
+    });
+
+    fragment.appendChild(row);
   });
+
+  if(rows.length === 0){
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 5;
+    cell.textContent = "No scans to display";
+    cell.style.textAlign = "center";
+    row.appendChild(cell);
+    fragment.appendChild(row);
+  }
+
+  tbody.replaceChildren(fragment);
 }
 
 function resetAll(){
