@@ -37,6 +37,10 @@ th{background:#1a2430;color:#9fd3ff;}
 #mobileVideo{display:block;width:100%;height:100%;max-height:68vh;min-height:340px;object-fit:cover;}
 .mobileCameraPlaceholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#aab8c5;text-align:center;padding:20px;pointer-events:none;}
 .mobileCameraPlaceholder strong{font-size:18px;margin-bottom:8px;color:#e6edf3;}
+.mobileScanTarget{position:absolute;left:50%;top:50%;width:min(72%,420px);height:min(48%,300px);transform:translate(-50%,-50%);border:2px solid rgba(126,231,135,.95);border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,.12),0 0 18px rgba(126,231,135,.2);pointer-events:none;z-index:2;}
+.mobileScanTarget:before,.mobileScanTarget:after{content:"";position:absolute;left:50%;width:34%;height:2px;transform:translateX(-50%);background:rgba(126,231,135,.85);}
+.mobileScanTarget:before{top:0}.mobileScanTarget:after{bottom:0}
+.mobileScanTargetLabel{position:absolute;left:50%;top:calc(50% + min(24%,150px) + 12px);transform:translateX(-50%);z-index:3;background:rgba(5,8,12,.72);color:#b8f7bf;padding:6px 10px;border-radius:6px;font-size:12px;font-weight:bold;white-space:nowrap;pointer-events:none;}
 .mobileControls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0;}
 .mobileControls button{box-sizing:border-box;width:100%;min-width:0;min-height:48px;margin:0;padding:10px 6px;font-size:14px;font-weight:bold;white-space:normal;overflow-wrap:anywhere;}
 .mobileControls .secondary{background:#263445;}
@@ -147,6 +151,8 @@ th{background:#1a2430;color:#9fd3ff;}
 
     <div class="mobileCamera">
       <video id="mobileVideo" autoplay muted playsinline></video>
+      <div class="mobileScanTarget" aria-hidden="true"></div>
+      <div class="mobileScanTargetLabel">ALIGN DATA MATRIX INSIDE BOX</div>
       <div id="mobileCameraPlaceholder" class="mobileCameraPlaceholder">
         <strong>Camera is ready</strong>
         Tap Start Camera and allow camera access.
@@ -664,6 +670,9 @@ function scan(raw){
     }
   }
 
+  // Play the success cue as soon as validation passes instead of waiting
+  // for the Firebase network round-trip. A failed write still triggers an error cue.
+  playSuccess();
   db.ref("scans").push({
     gmid:p.gmid,
     batch:p.batch,
@@ -671,7 +680,6 @@ function scan(raw){
     dest:dest,
     time:Date.now()
   }).then(()=>{
-    playSuccess();
     setStatus("status","Scan added");
     const mobilePage = document.getElementById("mobilePage");
     if(mobilePage && !mobilePage.classList.contains("hidden")) setMobileStatus("Normal scan accepted.");
@@ -948,6 +956,8 @@ function scanMB52(raw){
     return;
   }
 
+  // Play immediately after MB52 validation; don't wait for Firebase latency.
+  playSuccess();
   db.ref("mb52Scans").push({
     gmid:p.gmid,
     batch:p.batch,
@@ -955,7 +965,6 @@ function scanMB52(raw){
     weight:p.weight,
     time:Date.now()
   }).then(()=>{
-    playSuccess();
     setStatus("mb52Status","MB52 scan added");
     const mobilePage = document.getElementById("mobilePage");
     if(mobilePage && !mobilePage.classList.contains("hidden")) setMobileStatus("MB52 scan accepted.");
